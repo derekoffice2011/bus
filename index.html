@@ -1,0 +1,1363 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>交通到站預報</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext y='14' font-size='14'%3E%F0%9F%9A%8C%3C/text%3E%3C/svg%3E">
+    <style>
+        :root {
+            --kmb-red: #e60012;
+            --lrt-purple: #501d5a;
+            --mtr-blue: #009bda;
+            --k65-dark-blue: #0054a6; /* 1. 先在 root 定義 K65 的深藍色變數 */
+            --bg-color: #f5f5f7;
+            --card-bg: #ffffff;
+            --text-main: #333333;
+            --text-muted: #666666;
+            --sub-bg: #f2f2f7;
+            --border-color: #eeeeee;
+        }
+
+        /* 2. 再在這裡套用它 */
+        .k65-bg { 
+            background-color: var(--k65-dark-blue); 
+        }
+
+        /* 🌙 深色模式自定義顏色 */
+        body.dark-mode {
+            --bg-color: #121212;
+            --card-bg: #1c1c1e;
+            --text-main: #ffffff;
+            --text-muted: #aaaaaa;
+            --sub-bg: #2c2c2e;
+            --border-color: #3a3a3c;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 20px;
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        /* 🌤️ 天氣與時間頂欄 */
+        .weather-bar {
+            max-width: 1200px;
+            margin: 0 auto 20px auto;
+            background: var(--card-bg);
+            padding: 15px 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: relative;
+        }
+
+        .weather-left {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .weather-icon {
+            width: 50px;
+            height: 50px;
+            display: none;
+        }
+
+        .weather-info {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .weather-main {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .location-name {
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        .temperature {
+            font-size: 24px;
+            font-weight: 800;
+            color: var(--kmb-red);
+        }
+
+        .weather-sub {
+            font-size: 13px;
+            color: var(--text-muted);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .weather-sub span {
+            background: var(--sub-bg);
+            padding: 2px 8px;
+            border-radius: 4px;
+        }
+
+        .forecast-box {
+            display: flex;
+            gap: 12px;
+            margin-top: 5px;
+            font-size: 12px;
+            border-top: 1px dashed var(--border-color);
+            padding-top: 5px;
+        }
+        .forecast-day {
+            color: var(--text-main);
+            background: var(--sub-bg);
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+
+        .weather-warnings-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            margin-top: 4px;
+        }
+
+        .weather-right {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 8px;
+        }
+
+        .live-clock {
+            text-align: right;
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+
+        .clock-time {
+            font-size: 18px;
+            font-weight: bold;
+            color: #0071e3;
+            font-family: monospace;
+            margin-top: 2px;
+            margin-bottom: 3px;
+        }
+
+        .lendar-text {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .term-text {
+            font-size: 12px;
+            color: #ff9500;
+            font-weight: bold;
+            margin-top: 2px;
+        }
+
+        .settings-btn {
+            background: var(--sub-bg);
+            border: none;
+            padding: 4px 8px;
+            font-size: 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            color: var(--text-main);
+        }
+        .settings-btn:hover { filter: brightness(0.85); }
+
+        .settings-panel {
+            display: none;
+            position: absolute;
+            top: 100%;
+            right: 25px;
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            z-index: 100;
+            font-size: 13px;
+            gap: 8px;
+            flex-direction: column;
+            margin-top: 5px;
+            color: var(--text-main);
+            /* 🆕 新增：限制設定選單最大高度並允許內部滾動 */
+            max-height: 75vh;
+            overflow-y: auto;
+        }
+        .settings-panel label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+        }
+
+        .theme-section {
+            border-top: 1px dashed var(--border-color);
+            padding-top: 8px;
+            margin-top: 4px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        /* 🗂️ 面板網格 */
+        .dashboard-grid {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+            gap: 20px;
+        }
+
+        .panel-card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        .panel-title {
+            font-size: 18px;
+            font-weight: bold;
+            margin-top: 0;
+            margin-bottom: 15px;
+            padding-bottom: 8px;
+            border-bottom: 3px solid var(--border-color);
+        }
+
+        .bus-title { border-bottom-color: #8e8e93; color: var(--text-main); }
+        .lrt-title { border-bottom-color: var(--lrt-purple); color: var(--lrt-purple); }
+
+        .bus-section-title {
+            font-size: 14px;
+            font-weight: bold;
+            margin: 15px 0 5px 0;
+            padding-left: 8px;
+        }
+        .bus-section-title.kmb { border-left: 3px solid var(--kmb-red); color: var(--kmb-red); }
+        .bus-section-title.mtrb { border-left: 3px solid var(--mtr-blue); color: var(--mtr-blue); margin-top: 25px; }
+
+        .eta-row {
+            display: flex;
+            align-items: center;
+            padding: 12px 8px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .route-badge {
+            color: white;
+            font-weight: bold;
+            padding: 4px 8px;
+            border-radius: 6px;
+            min-width: 55px;
+            text-align: center;
+            font-size: 16px;
+            margin-right: 12px;
+        }
+
+        .kmb-bg { background-color: var(--kmb-red); }
+        .lrt-bg { background-color: var(--lrt-purple); }
+        .mtrb-bg { background-color: var(--mtr-blue); }
+
+        .route-dest {
+            flex: 1;
+            font-weight: 500;
+            font-size: 15px;
+            padding-right: 8px;
+        }
+
+        .eta-times { display: flex; gap: 6px; }
+
+        .time-tag {
+            background-color: var(--sub-bg);
+            color: var(--text-main);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 13px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        .time-tag.highlight { background-color: #c5c5c5; color: #000000; }
+
+        .platform-title {
+            background: var(--sub-bg);
+            padding: 6px 10px;
+            font-size: 13px;
+            font-weight: bold;
+            color: var(--text-main);
+            margin-top: 15px;
+            border-radius: 6px;
+        }
+
+        .car-len {
+            font-size: 11px;
+            padding: 1px 4px;
+            border-radius: 3px;
+            margin-left: 5px;
+            font-weight: bold;
+        }
+        .car-len.single { background: var(--sub-bg); color: var(--text-main); }
+        .car-len.double { background: #ff3b30; color: white; }
+
+        .no-data { color: #999; text-align: center; padding: 15px 0; font-style: italic; font-size: 14px; }
+        .error-msg { color: var(--kmb-red); font-size: 13px; padding: 10px 0; }
+
+        @media (max-width: 768px) {
+            body { padding: 10px; }
+            .weather-bar { flex-direction: column; align-items: flex-start; gap: 10px; }
+            .weather-right { align-items: flex-start; width: 100%; }
+            .live-clock { text-align: left; }
+            .settings-panel { right: auto; left: 20px; }
+        }
+
+        .bus-station-name {
+            display: block;
+            word-break: break-all;
+        }
+
+        /* 輕鐵站名：強制保留一行 */
+        .light-rail-station-name {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* 編組資訊：字詞不拆散 */
+        .train-car-info {
+            white-space: nowrap;
+        }       
+
+        /* 👵 大字長者模式樣式設定 */
+        body.large-text {
+            font-size: 1.25rem; /* 全局基礎字體放大 25% */
+        }
+
+        /* 放大各個交通工具的路線標籤 */
+        body.large-text .route-badge {
+            font-size: 1.45rem !important;
+            padding: 6px 12px !important;
+            min-width: 70px !important;
+            text-align: center;
+        }
+
+        /* 放大區域標題（如：港鐵巴士、九巴預報等） */
+        body.large-text h2, 
+        body.large-text .section-title,
+        body.large-text #mtrb-sec-title {
+            font-size: 1.6rem !important;
+        }
+
+        /* 放大時間標籤 */
+        body.large-text .time-tag {
+            font-size: 1.3rem !important;
+            padding: 6px 12px !important;
+        }
+
+        /* ======================================= */
+        /* ✨ 以下為修正「站名打直」的核心優化 CSS */
+        /* ======================================= */
+
+        /* 1. 讓大字版的資料列允許換行，避免元件橫向推擠 */
+        body.large-text .eta-row {
+            padding: 16px 12px !important;
+            gap: 8px !important;
+            flex-wrap: wrap !important; /* 🔑 允許內部元件換行 */
+            align-items: center;
+        }
+
+        /* 2. 放大目的地與站名，並保障其最低寬度，絕不縮成垂直一線 */
+        body.large-text .route-dest {
+            font-size: 1.35rem !important;
+            font-weight: bold;
+            flex: 1 1 180px !important; /* 🔑 限制最低彈性寬度為 180px，不夠寬就自動將後方元件推下去 */
+            word-break: break-word !important;
+            white-space: normal !important;
+        }
+
+        /* 3. 讓時間標籤群在大字模式下自動排到第二行，給長者最充裕、舒適的閱讀空間 */
+        body.large-text .eta-times {
+            flex: 1 0 100% !important; /* 🔑 強制將時間區塊獨立帶到下一行 */
+            display: flex;
+            gap: 8px !important;
+            justify-content: flex-start; /* 靠左對齊依序排開 */
+            margin-top: 6px;            /* 與上方站名保留一點舒適的間距 */
+        }
+
+        .weather-warning {
+            background: #ff3b30;
+            color: white;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .site-footer {
+            max-width: 1200px;
+            margin: 18px auto 0;
+            color: var(--text-muted);
+            font-size: 12px;
+            line-height: 1.6;
+            text-align: center;
+        }
+
+        body.large-text .site-footer {
+            font-size: 1rem;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="weather-bar">
+        <div class="weather-left">
+            <img class="weather-icon" id="weather-img" alt="天氣圖示">
+            <div class="weather-info">
+                <div class="weather-main">
+                    <span class="location-name" id="loc-name">元朗公園</span>
+                    <span class="temperature" id="weather-temp">--°C</span>
+                    <span id="weather-desc" style="font-weight: 500;">連線中...</span>
+                </div>
+                <div class="weather-sub">
+                    <span id="item-rh">相對濕度: --%</span>
+                    <span id="item-rain">地區降雨量: --</span>
+                    <span id="item-uv">紫外線指數: --</span>
+                    <span id="item-wind">風速: --</span>
+                </div>
+                <div class="forecast-box" id="item-forecast"></div>
+                <div class="weather-warnings-container" id="weather-warnings"></div>
+            </div>
+        </div>
+        
+        <div class="weather-right">
+            <button class="settings-btn" onclick="toggleSettingsGrid()">⚙️ 系統與天氣設定</button>
+            <div class="settings-panel" id="settings-menu">
+                <label><input type="checkbox" id="chk-icon" checked onchange="applyWeatherSettings()"> 顯示天氣圖標</label>
+                <label><input type="checkbox" id="chk-rh" checked onchange="applyWeatherSettings()"> 顯示相對濕度</label>
+                <label><input type="checkbox" id="chk-rain" checked onchange="applyWeatherSettings()"> 顯示地區降雨量</label>
+                <label><input type="checkbox" id="chk-uv" checked onchange="applyWeatherSettings()"> 顯示紫外線指數</label>
+                <label><input type="checkbox" id="chk-wind" checked onchange="applyWeatherSettings()"> 顯示實時風速</label>
+                <label><input type="checkbox" id="chk-forecast" checked onchange="applyWeatherSettings()"> 顯示未來兩天預報</label>
+                
+                <div class="setting-item" style="margin: 10px 0; display: flex; align-items: center; gap: 8px;">
+                    <input type="checkbox" id="toggle-large-text" style="width: 18px; height: 18px; cursor: pointer;">
+                    <label for="toggle-large-text" style="font-size: 16px; cursor: pointer; user-select: none;">
+                        👵 大字長者模式
+                    </label>
+                </div>
+
+                <div class="theme-section">
+                    <b>🎨 介面主題：</b>
+                    <label><input type="radio" name="theme-choice" id="theme-light" checked onchange="applyThemeSettings()"> ☀️ 淺色模式</label>
+                    <label><input type="radio" name="theme-choice" id="theme-dark" onchange="applyThemeSettings()"> 🌙 深色模式</label>
+                </div>
+
+                <div class="theme-section" style="border-top: 1px dashed var(--border-color); padding-top: 8px; margin-top: 4px;">
+                    <b>🚌 站點自選顯示：</b>
+                    <div id="custom-stations-container" style="display: flex; flex-direction: column; gap: 5px; margin-top: 5px; max-height: 180px; overflow-y: auto; padding-right: 5px;">
+                        </div>
+                </div>
+            </div>
+            <div class="live-clock">
+                <div id="live-date">--年--月--日 (週-)</div>
+                <div class="clock-time" id="live-time">00:00:00</div>
+                <div class="lendar-text" id="live-lunar">農曆：--年 --月-- --時</div>
+                <div class="term-text" id="next-term">🌱 下一節氣：-- (--月--日 / 農曆--)</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="dashboard-grid">
+        <div class="panel-card" id="bus-card">
+            <div class="panel-title bus-title">🚌 綜合巴士到站預報</div>
+            
+            <div class="bus-section-title kmb" id="kmb-sec-title-1">🔴 九巴班次</div>
+            <div id="kmb-container-1">正在載入...</div>
+            
+            <div class="bus-section-title mtrb" id="mtrb-sec-title">🔵 港鐵巴士班次</div>
+            <div id="mtrb-container">正在載入...</div>
+            
+            <div class="bus-section-title kmb" id="kmb-sec-title-2">🔴 九巴班次</div>
+            <div id="kmb-container-2">正在載入...</div>
+            
+            <div class="bus-section-title kmb" id="kmb-sec-title-3">🔴 九巴班次</div>
+            <div id="kmb-container-3">正在載入...</div>
+        </div>
+
+        <div class="panel-card" id="lrt-card">
+            <div class="panel-title lrt-title">🔮 輕鐵下班車</div>
+            <div id="lrt-container">正在載入...</div>
+        </div>
+    </div>
+
+    <footer class="site-footer">
+        本頁為個人靜態頁面，並非官方應用程式。天氣資料來自香港天文台開放數據；巴士及輕鐵到站資料來自 data.gov.hk、九巴及港鐵開放數據。
+    </footer>
+
+<script>
+    // ==================== 🛠️ 數據設定中心 ====================
+    const CONFIG = {
+        kmb: { 
+            enabled: true, 
+            stops: [
+                { stop_id: "B896D9459B2C84FA", stop_name: "御豪山莊", filter_routes: ["68E", "68F"], enabled: true },
+                { stop_id: "70FEB409760C77EE", stop_name: "元朗公園站(大馬路)", filter_routes: ["276P", "68X", "268X"], enabled: true },
+                { stop_id: "6A435795576D92E8", stop_name: "朗庭園", filter_routes: ["B1", "68X", "268X","268C"], enabled: true }
+            ]
+        },
+        // 💡 升級：輕鐵站點改為支援陣列，方便用戶自選切換多個輕鐵車站
+        lrt: { 
+            enabled: true, 
+            stops: [
+                { station_id: "560", station_name: "水邊圍站", enabled: true },
+                { station_id: "570", station_name: "豐年路站", enabled: false },
+                { station_id: "600", station_name: "元朗站", enabled: false }
+            ]
+        },
+        mtr_bus: {
+            enabled: true,
+            stops: [
+                { route: "K68", stop_id: "K68-D020", stop_name: "御豪山莊", enabled: true },
+                { route: "K65", stop_id: "K65-D150", stop_name: "水邊圍站", enabled: true },
+                { route: "K68", stop_id: "K68-U020", stop_name: "元朗盲人安老院", enabled: true },
+                { route: "K68", stop_id: "K68-U010", stop_name: "朗屏站(屏昌徑)", enabled: true },
+                { route: "K65", stop_id: "K65-U010", stop_name: "元朗站", enabled: true }
+            ]
+        },
+        refresh_seconds: 30
+    };
+    // 到站維持 30 秒；天氣約 10 分鐘先更新一次，避免每輪都打天文台。
+    const WEATHER_REFRESH_MS = 10 * 60 * 1000;
+
+    document.addEventListener('DOMContentLoaded', () => {
+    const largeTextToggle = document.getElementById('toggle-large-text');
+
+    // 1. 頁面載入時：檢查先前是否有開啟過「大字模式」
+    if (localStorage.getItem('large-text-mode') === 'enabled') {
+        document.body.classList.add('large-text');
+        if (largeTextToggle) largeTextToggle.checked = true;
+    }
+
+    // 2. 監聽勾選方塊：當長者點擊切換時
+    if (largeTextToggle) {
+        largeTextToggle.addEventListener('change', function() {
+            if (this.checked) {
+                document.body.classList.add('large-text');
+                localStorage.setItem('large-text-mode', 'enabled'); // 記住設定
+            } else {
+                document.body.classList.remove('large-text');
+                localStorage.setItem('large-text-mode', 'disabled'); // 取消記住
+            }
+        });
+    }
+});
+
+
+    // ==================== 🌙 專屬時鐘與內置農曆節氣引擎 ====================
+    // 農曆月首取自香港天文台「公曆與農曆對照表」CSV（2025–2028）：
+    // https://data.weather.gov.hk/weatherAPI/hko_data/calendar/nongli_calendar_2026.csv
+    // （同年檔亦有 2025、2027、2028），並以 lunardate.php 抽樣核對。
+    // 二十四節氣日期取自香港天文台《公曆與農曆日期對照表》PDF（香港時間的日期）：
+    // https://www.hko.gov.hk/tc/gts/time/calendar/pdf/files/2026.pdf
+    // 以及 2027、2028 同年檔；中氣時刻並與天文台二十四節氣 PDF 對過。
+    // 日期字串一律按 Asia/Hong_Kong 的午夜理解，不用 new Date('YYYY-MM-DD')（那會被當成 UTC，在香港會差一日）。
+    const LUNAR_COVERAGE_END = '2028-12-31';
+
+    function hongKongParts(date = new Date()) {
+        const fmt = new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'Asia/Hong_Kong',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hourCycle: 'h23',
+            weekday: 'short'
+        });
+        const bag = {};
+        for (const part of fmt.formatToParts(date)) {
+            if (part.type !== 'literal') bag[part.type] = part.value;
+        }
+        const weekMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+        let hour = Number(bag.hour);
+        if (hour === 24) hour = 0;
+        return {
+            ymd: `${bag.year}-${bag.month}-${bag.day}`,
+            year: Number(bag.year),
+            month: Number(bag.month),
+            day: Number(bag.day),
+            hour,
+            minute: Number(bag.minute),
+            second: Number(bag.second),
+            weekday: weekMap[bag.weekday]
+        };
+    }
+
+    function daysBetweenYmd(startYmd, endYmd) {
+        const start = Date.parse(`${startYmd}T00:00:00+08:00`);
+        const end = Date.parse(`${endYmd}T00:00:00+08:00`);
+        return Math.round((end - start) / 86400000);
+    }
+
+    function initClock() {
+        const weeks = ['日', '一', '二', '三', '四', '五', '六'];
+
+        // 只收錄農曆初一。2026 年沒有閏月；2028 年閏五月由 2028-06-23 起。
+        const lunarMonths = [
+            { gStart: '2025-12-20', name: '十一月', yearText: '乙巳年 (蛇年)' },
+            { gStart: '2026-01-19', name: '十二月', yearText: '乙巳年 (蛇年)' },
+            { gStart: '2026-02-17', name: '正月', yearText: '丙午年 (馬年)' },
+            { gStart: '2026-03-19', name: '二月', yearText: '丙午年 (馬年)' },
+            { gStart: '2026-04-17', name: '三月', yearText: '丙午年 (馬年)' },
+            { gStart: '2026-05-17', name: '四月', yearText: '丙午年 (馬年)' },
+            { gStart: '2026-06-15', name: '五月', yearText: '丙午年 (馬年)' },
+            { gStart: '2026-07-14', name: '六月', yearText: '丙午年 (馬年)' },
+            { gStart: '2026-08-13', name: '七月', yearText: '丙午年 (馬年)' },
+            { gStart: '2026-09-11', name: '八月', yearText: '丙午年 (馬年)' },
+            { gStart: '2026-10-10', name: '九月', yearText: '丙午年 (馬年)' },
+            { gStart: '2026-11-09', name: '十月', yearText: '丙午年 (馬年)' },
+            { gStart: '2026-12-09', name: '十一月', yearText: '丙午年 (馬年)' },
+            { gStart: '2027-01-08', name: '十二月', yearText: '丙午年 (馬年)' },
+            { gStart: '2027-02-06', name: '正月', yearText: '丁未年 (羊年)' },
+            { gStart: '2027-03-08', name: '二月', yearText: '丁未年 (羊年)' },
+            { gStart: '2027-04-07', name: '三月', yearText: '丁未年 (羊年)' },
+            { gStart: '2027-05-06', name: '四月', yearText: '丁未年 (羊年)' },
+            { gStart: '2027-06-05', name: '五月', yearText: '丁未年 (羊年)' },
+            { gStart: '2027-07-04', name: '六月', yearText: '丁未年 (羊年)' },
+            { gStart: '2027-08-02', name: '七月', yearText: '丁未年 (羊年)' },
+            { gStart: '2027-09-01', name: '八月', yearText: '丁未年 (羊年)' },
+            { gStart: '2027-09-30', name: '九月', yearText: '丁未年 (羊年)' },
+            { gStart: '2027-10-29', name: '十月', yearText: '丁未年 (羊年)' },
+            { gStart: '2027-11-28', name: '十一月', yearText: '丁未年 (羊年)' },
+            { gStart: '2027-12-28', name: '十二月', yearText: '丁未年 (羊年)' },
+            { gStart: '2028-01-26', name: '正月', yearText: '戊申年 (猴年)' },
+            { gStart: '2028-02-25', name: '二月', yearText: '戊申年 (猴年)' },
+            { gStart: '2028-03-26', name: '三月', yearText: '戊申年 (猴年)' },
+            { gStart: '2028-04-25', name: '四月', yearText: '戊申年 (猴年)' },
+            { gStart: '2028-05-24', name: '五月', yearText: '戊申年 (猴年)' },
+            { gStart: '2028-06-23', name: '閏五月', yearText: '戊申年 (猴年)' },
+            { gStart: '2028-07-22', name: '六月', yearText: '戊申年 (猴年)' },
+            { gStart: '2028-08-20', name: '七月', yearText: '戊申年 (猴年)' },
+            { gStart: '2028-09-19', name: '八月', yearText: '戊申年 (猴年)' },
+            { gStart: '2028-10-18', name: '九月', yearText: '戊申年 (猴年)' },
+            { gStart: '2028-11-16', name: '十月', yearText: '戊申年 (猴年)' },
+            { gStart: '2028-12-16', name: '十一月', yearText: '戊申年 (猴年)' }
+        ];
+
+        const lunarDays = [
+            "", "初一", "初二", "初三", "初四", "初五", "初六", "初七", "初八", "初九", "初十",
+            "十一", "十二", "十三", "十四", "十五", "十六", "十七", "十八", "十九", "二十",
+            "廿一", "廿二", "廿三", "廿四", "廿五", "廿六", "廿七", "廿八", "廿九", "三十"
+        ];
+
+        // 香港時間的節氣日期，收到 2028-12-21 冬至為止。其後不推測。
+        const solarTerms = [
+            { name: "小寒", dateStr: "2026-01-05" }, { name: "大寒", dateStr: "2026-01-20" },
+            { name: "立春", dateStr: "2026-02-04" }, { name: "雨水", dateStr: "2026-02-18" },
+            { name: "驚蟄", dateStr: "2026-03-05" }, { name: "春分", dateStr: "2026-03-20" },
+            { name: "清明", dateStr: "2026-04-05" }, { name: "穀雨", dateStr: "2026-04-20" },
+            { name: "立夏", dateStr: "2026-05-05" }, { name: "小滿", dateStr: "2026-05-21" },
+            { name: "芒種", dateStr: "2026-06-05" }, { name: "夏至", dateStr: "2026-06-21" },
+            { name: "小暑", dateStr: "2026-07-07" }, { name: "大暑", dateStr: "2026-07-23" },
+            { name: "立秋", dateStr: "2026-08-07" }, { name: "處暑", dateStr: "2026-08-23" },
+            { name: "白露", dateStr: "2026-09-07" }, { name: "秋分", dateStr: "2026-09-23" },
+            { name: "寒露", dateStr: "2026-10-08" }, { name: "霜降", dateStr: "2026-10-23" },
+            { name: "立冬", dateStr: "2026-11-07" }, { name: "小雪", dateStr: "2026-11-22" },
+            { name: "大雪", dateStr: "2026-12-07" }, { name: "冬至", dateStr: "2026-12-22" },
+
+            { name: "小寒", dateStr: "2027-01-05" }, { name: "大寒", dateStr: "2027-01-20" },
+            { name: "立春", dateStr: "2027-02-04" }, { name: "雨水", dateStr: "2027-02-19" },
+            { name: "驚蟄", dateStr: "2027-03-06" }, { name: "春分", dateStr: "2027-03-21" },
+            { name: "清明", dateStr: "2027-04-05" }, { name: "穀雨", dateStr: "2027-04-20" },
+            { name: "立夏", dateStr: "2027-05-06" }, { name: "小滿", dateStr: "2027-05-21" },
+            { name: "芒種", dateStr: "2027-06-06" }, { name: "夏至", dateStr: "2027-06-21" },
+            { name: "小暑", dateStr: "2027-07-07" }, { name: "大暑", dateStr: "2027-07-23" },
+            { name: "立秋", dateStr: "2027-08-08" }, { name: "處暑", dateStr: "2027-08-23" },
+            { name: "白露", dateStr: "2027-09-08" }, { name: "秋分", dateStr: "2027-09-23" },
+            { name: "寒露", dateStr: "2027-10-08" }, { name: "霜降", dateStr: "2027-10-23" },
+            { name: "立冬", dateStr: "2027-11-07" }, { name: "小雪", dateStr: "2027-11-22" },
+            { name: "大雪", dateStr: "2027-12-07" }, { name: "冬至", dateStr: "2027-12-22" },
+
+            { name: "小寒", dateStr: "2028-01-06" }, { name: "大寒", dateStr: "2028-01-20" },
+            { name: "立春", dateStr: "2028-02-04" }, { name: "雨水", dateStr: "2028-02-19" },
+            { name: "驚蟄", dateStr: "2028-03-05" }, { name: "春分", dateStr: "2028-03-20" },
+            { name: "清明", dateStr: "2028-04-04" }, { name: "穀雨", dateStr: "2028-04-19" },
+            { name: "立夏", dateStr: "2028-05-05" }, { name: "小滿", dateStr: "2028-05-20" },
+            { name: "芒種", dateStr: "2028-06-05" }, { name: "夏至", dateStr: "2028-06-21" },
+            { name: "小暑", dateStr: "2028-07-06" }, { name: "大暑", dateStr: "2028-07-22" },
+            { name: "立秋", dateStr: "2028-08-07" }, { name: "處暑", dateStr: "2028-08-22" },
+            { name: "白露", dateStr: "2028-09-07" }, { name: "秋分", dateStr: "2028-09-22" },
+            { name: "寒露", dateStr: "2028-10-08" }, { name: "霜降", dateStr: "2028-10-23" },
+            { name: "立冬", dateStr: "2028-11-07" }, { name: "小雪", dateStr: "2028-11-22" },
+            { name: "大雪", dateStr: "2028-12-06" }, { name: "冬至", dateStr: "2028-12-21" }
+        ];
+
+        function getLunarHourName(h) {
+            const hours = ["子時", "丑時", "寅時", "卯時", "辰時", "巳時", "午時", "未時", "申時", "酉時", "戌時", "亥時"];
+            if (h === 23 || h < 1) return hours[0];
+            return hours[Math.floor((h + 1) / 2)];
+        }
+
+        // 2026-01-01 為乙亥日。香港天文台對照表確認該日是農曆十一月十三，日柱與此對得上。
+        function getGanZhiDay(ymd) {
+            const stems = ["甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸"];
+            const branches = ["子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥"];
+            const diffDays = daysBetweenYmd('2026-01-01', ymd);
+            let stemIdx = (1 + diffDays) % 10;
+            let branchIdx = (11 + diffDays) % 12;
+            if (stemIdx < 0) stemIdx += 10;
+            if (branchIdx < 0) branchIdx += 12;
+            return stems[stemIdx] + branches[branchIdx] + "日";
+        }
+
+        function getGanZhiMonth(ymd) {
+            const stems = ["甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸"];
+            const monthTermMap = {
+                "小寒": { branch: "丑", offset: 11 },
+                "立春": { branch: "寅", offset: 0 },
+                "驚蟄": { branch: "卯", offset: 1 },
+                "清明": { branch: "辰", offset: 2 },
+                "立夏": { branch: "巳", offset: 3 },
+                "芒種": { branch: "午", offset: 4 },
+                "小暑": { branch: "未", offset: 5 },
+                "立秋": { branch: "申", offset: 6 },
+                "白露": { branch: "酉", offset: 7 },
+                "寒露": { branch: "戌", offset: 8 },
+                "立冬": { branch: "亥", offset: 9 },
+                "大雪": { branch: "子", offset: 10 }
+            };
+            let lastMonthTerm = null;
+            let lastLiChunYear = null;
+            for (let i = 0; i < solarTerms.length; i++) {
+                if (ymd >= solarTerms[i].dateStr) {
+                    if (monthTermMap[solarTerms[i].name]) lastMonthTerm = solarTerms[i];
+                    if (solarTerms[i].name === "立春") lastLiChunYear = Number(solarTerms[i].dateStr.slice(0, 4));
+                } else {
+                    break;
+                }
+            }
+            if (!lastMonthTerm || lastLiChunYear == null) return "未知月";
+            const yearStemIdx = (lastLiChunYear - 4) % 10;
+            const termInfo = monthTermMap[lastMonthTerm.name];
+            const startMonthStemIdx = (yearStemIdx % 5) * 2 + 2;
+            const monthStemIdx = (startMonthStemIdx + termInfo.offset) % 10;
+            return stems[monthStemIdx] + termInfo.branch + "月";
+        }
+
+        function calculateLunarDetails(ymd) {
+            if (!ymd || ymd > LUNAR_COVERAGE_END) return null;
+            let matched = null;
+            for (let i = 0; i < lunarMonths.length; i++) {
+                if (ymd >= lunarMonths[i].gStart) matched = lunarMonths[i];
+                else break;
+            }
+            if (!matched) return null;
+            const dayNumber = daysBetweenYmd(matched.gStart, ymd) + 1;
+            const dayText = lunarDays[dayNumber];
+            if (!dayText) return null;
+            return {
+                yearText: matched.yearText,
+                monthText: matched.name,
+                dayText,
+                ganZhiMonth: getGanZhiMonth(ymd),
+                ganZhiDay: getGanZhiDay(ymd)
+            };
+        }
+
+        function renderCalendar(now) {
+            const hk = hongKongParts(now);
+            const pad = (n) => String(n).padStart(2, '0');
+            document.getElementById('live-date').textContent = `${hk.year}年${pad(hk.month)}月${pad(hk.day)}日 (週${weeks[hk.weekday]})`;
+            document.getElementById('live-time').textContent = `${pad(hk.hour)}:${pad(hk.minute)}:${pad(hk.second)}`;
+
+            const lunarEl = document.getElementById('live-lunar');
+            const termEl = document.getElementById('next-term');
+            if (hk.ymd > LUNAR_COVERAGE_END) {
+                lunarEl.textContent = '農曆：已超出內置年曆（至2028年12月31日）';
+                termEl.textContent = '🌱 下一節氣：已超出內置節氣表（至2028年12月31日）';
+                return;
+            }
+
+            const lunarInfo = calculateLunarDetails(hk.ymd);
+            lunarEl.textContent = lunarInfo
+                ? `農曆：${lunarInfo.yearText} ${lunarInfo.monthText}${lunarInfo.dayText} ${getLunarHourName(hk.hour)}`
+                : '農曆：此日期未有內置年曆';
+
+            let nextTermObj = null;
+            for (let i = 0; i < solarTerms.length; i++) {
+                if (solarTerms[i].dateStr > hk.ymd) {
+                    nextTermObj = solarTerms[i];
+                    break;
+                }
+            }
+            if (!nextTermObj) {
+                termEl.textContent = '🌱 下一節氣：2028年冬至之後未收錄';
+                return;
+            }
+            const termLunar = calculateLunarDetails(nextTermObj.dateStr);
+            const termLunarStr = termLunar ? `${termLunar.monthText}${termLunar.dayText}` : '--';
+            const month = Number(nextTermObj.dateStr.slice(5, 7));
+            const day = Number(nextTermObj.dateStr.slice(8, 10));
+            termEl.textContent = `🌱 下一節氣：${nextTermObj.name} (${month}月${day}日 / 農曆${termLunarStr})`;
+        }
+
+        renderCalendar(new Date());
+        setInterval(() => renderCalendar(new Date()), 1000);
+    }
+
+    function toggleSettingsGrid() {
+        const menu = document.getElementById('settings-menu');
+        menu.style.display = (menu.style.display === 'flex') ? 'none' : 'flex';
+    }
+
+    function applyWeatherSettings() {
+        const options = ['icon', 'rh', 'rain', 'uv', 'wind', 'forecast'];
+        const savedConfig = {};
+        options.forEach(opt => {
+            const isChecked = document.getElementById(`chk-${opt}`).checked;
+            savedConfig[opt] = isChecked;
+            const el = document.getElementById(`item-${opt}`) || document.getElementById('weather-img');
+            if (el) el.style.display = isChecked ? (opt === 'icon' ? 'block' : '') : 'none';
+        });
+        localStorage.setItem('weather_display_config', JSON.stringify(savedConfig));
+    }
+
+    function applyThemeSettings() {
+        const isDark = document.getElementById('theme-dark').checked;
+        if (isDark) {
+            document.body.classList.add('dark-mode');
+            localStorage.setItem('panel_theme', 'dark');
+        } else {
+            document.body.classList.remove('dark-mode');
+            localStorage.setItem('panel_theme', 'light');
+        }
+    }
+
+    function loadSavedSettings() {
+        const savedWeather = localStorage.getItem('weather_display_config');
+        if (savedWeather) {
+            const config = JSON.parse(savedWeather);
+            Object.keys(config).forEach(opt => {
+                const chk = document.getElementById(`chk-${opt}`);
+                if (chk) chk.checked = config[opt];
+            });
+        }
+        applyWeatherSettings();
+
+        const savedTheme = localStorage.getItem('panel_theme') || 'light';
+        if (savedTheme === 'dark') {
+            document.getElementById('theme-dark').checked = true;
+            document.body.classList.add('dark-mode');
+        } else {
+            document.getElementById('theme-light').checked = true;
+            document.body.classList.remove('dark-mode');
+        }
+
+        // 🆕 網頁載入時同步加載自選站點資料
+        loadSavedStationSettings();
+    }
+
+    // 官方天氣圖示說明：https://www.hko.gov.hk/tc/textonly/explain/wxicon.htm
+    // 只在 rhrread 實際送出該編號時使用，不會在缺少描述時填「大致多雲」。
+    const HKO_ICON_CONDITION = {
+        50: '陽光充沛', 51: '間有陽光', 52: '短暫陽光', 53: '間有陽光幾陣驟雨', 54: '短暫陽光有驟雨',
+        60: '多雲', 61: '密雲', 62: '微雨', 63: '雨', 64: '大雨', 65: '雷暴',
+        70: '天色良好', 71: '天色良好', 72: '天色良好', 73: '天色良好', 74: '天色良好', 75: '天色良好',
+        76: '大致多雲', 77: '天色大致良好',
+        80: '大風', 81: '乾燥', 82: '潮濕', 83: '霧', 84: '薄霧', 85: '煙霞',
+        90: '熱', 91: '暖', 92: '涼', 93: '冷'
+    };
+
+    const HKO_RHRREAD = 'https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=rhrread&lang=tc';
+    const HKO_FLW = 'https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=flw&lang=tc';
+    const HKO_FND = 'https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=fnd&lang=tc';
+    // 元朗公園有氣溫、沒有風。最近的十分鐘風速在天文台 CSV（濕地公園、石崗、流浮山、屯門）：
+    // https://data.weather.gov.hk/weatherAPI/hko_data/regional-weather/latest_10min_wind_uc.csv
+    // 這個檔沒有 Access-Control-Allow-Origin，靜態網頁讀不到，所以風力改用 flw 預報裡的句子，不再填「微風」。
+
+    function firstForecastSentence(text) {
+        if (!text || typeof text !== 'string') return '';
+        const sentence = text.split('。').map(part => part.trim()).filter(Boolean)[0];
+        return sentence || '';
+    }
+
+    function describeCurrentWeather(iconCode, flw) {
+        const iconText = HKO_ICON_CONDITION[Number(iconCode)] || '';
+        const forecastText = firstForecastSentence(flw && flw.forecastDesc) || firstForecastSentence(flw && flw.outlook);
+        if (iconText && forecastText) return `${iconText}｜${forecastText}`;
+        return forecastText || iconText || '未能取得天氣描述';
+    }
+
+    function normalizeWarnings(raw) {
+        if (raw == null || raw === '') return [];
+        const list = Array.isArray(raw) ? raw : [raw];
+        const texts = [];
+        for (const item of list) {
+            let text = '';
+            if (typeof item === 'string') text = item.trim();
+            else if (item && typeof item === 'object') {
+                const candidate = item.message || item.text || item.desc || item.warning || '';
+                text = String(candidate).trim();
+            } else if (item != null) {
+                text = String(item).trim();
+            }
+            if (text) texts.push(text);
+        }
+        return texts;
+    }
+
+    function renderWarnings(raw) {
+        const box = document.getElementById('weather-warnings');
+        if (!box) return;
+        box.replaceChildren();
+        normalizeWarnings(raw).forEach(text => {
+            const span = document.createElement('span');
+            span.className = 'weather-warning';
+            span.textContent = `⚠️ ${text}`;
+            box.appendChild(span);
+        });
+    }
+
+    function renderObservations(data, flw) {
+        const iconEl = document.getElementById('weather-img');
+        const iconCode = data && Array.isArray(data.icon) && data.icon.length ? data.icon[0] : null;
+        if (iconCode) {
+            iconEl.src = `https://www.hko.gov.hk/images/wxicon/pic${iconCode}.png`;
+            iconEl.alt = HKO_ICON_CONDITION[Number(iconCode)] || '天氣圖示';
+        } else {
+            iconEl.removeAttribute('src');
+            iconEl.alt = '天氣圖示';
+        }
+        document.getElementById('weather-desc').textContent = describeCurrentWeather(iconCode, flw);
+
+        let tempText = '--°C';
+        if (data && data.temperature && Array.isArray(data.temperature.data)) {
+            const regional = data.temperature.data.find(place => place.place === '元朗公園')
+                || data.temperature.data.find(place => place.place === '屯門');
+            if (regional && regional.value != null && regional.value !== '') {
+                tempText = `${regional.value}°C`;
+                if (regional.place) document.getElementById('loc-name').textContent = regional.place;
+            }
+        }
+        document.getElementById('weather-temp').textContent = tempText;
+
+        const humidityRow = data && data.humidity && Array.isArray(data.humidity.data) ? data.humidity.data[0] : null;
+        const humidity = humidityRow && humidityRow.value != null && humidityRow.value !== '' ? humidityRow.value : '--';
+        document.getElementById('item-rh').textContent = `相對濕度: ${humidity}%`;
+
+        let rainText = '--';
+        if (data && data.rainfall && Array.isArray(data.rainfall.data)) {
+            const regionalRain = data.rainfall.data.find(place => place.place === '元朗')
+                || data.rainfall.data.find(place => place.place === '屯門');
+            if (regionalRain && regionalRain.max != null && regionalRain.max !== '') {
+                rainText = `${regionalRain.max} ${regionalRain.unit || ''}`.trim();
+            }
+        }
+        document.getElementById('item-rain').textContent = `地區降雨量: ${rainText}`;
+
+        let uvText = '--';
+        const uvRow = data && data.uvindex && Array.isArray(data.uvindex.data) ? data.uvindex.data[0] : null;
+        if (uvRow && uvRow.value != null && uvRow.value !== '') {
+            uvText = uvRow.desc ? `${uvRow.value} (${uvRow.desc})` : `${uvRow.value}`;
+        } else {
+            const hour = hongKongParts().hour;
+            if (hour >= 19 || hour < 6) uvText = '🌙 夜間無紫外線';
+        }
+        document.getElementById('item-uv').textContent = `紫外線指數: ${uvText}`;
+    }
+
+    function windFromForecast(flw) {
+        if (!flw) return '';
+        const blobs = [flw.forecastDesc, flw.outlook].filter(Boolean);
+        for (const blob of blobs) {
+            const sentence = String(blob).split('。').map(part => part.trim()).filter(Boolean).find(part => part.includes('風'));
+            if (sentence) return `風力: 預測 · ${sentence}`;
+        }
+        return '';
+    }
+
+    function resolveWindText(flw) {
+        return windFromForecast(flw) || '風力: 暫無資料';
+    }
+
+    async function updateCurrentWeather() {
+        let data = null;
+        let flw = null;
+        try {
+            const [currentRes, forecastRes] = await Promise.all([
+                fetch(HKO_RHRREAD, { cache: 'no-store' }),
+                fetch(HKO_FLW, { cache: 'no-store' })
+            ]);
+            if (currentRes.ok) data = await currentRes.json();
+            if (forecastRes.ok) flw = await forecastRes.json();
+        } catch (e) {
+            console.error('天氣實況更新失敗', e);
+        }
+
+        try {
+            renderObservations(data, flw);
+        } catch (e) {
+            console.error('天氣實況顯示失敗', e);
+        }
+        try {
+            renderWarnings(data && data.warningMessage);
+        } catch (e) {
+            console.error('天氣警告解析失敗', e);
+        }
+        try {
+            document.getElementById('item-wind').textContent = await resolveWindText(flw);
+        } catch (e) {
+            console.error('風力更新失敗', e);
+        }
+    }
+
+    async function updateTwoDayForecast() {
+        const container = document.getElementById('item-forecast');
+        try {
+            const res = await fetch(HKO_FND, { cache: 'no-store' });
+            if (!res.ok) throw new Error(`fnd ${res.status}`);
+            const data = await res.json();
+            const days = Array.isArray(data.weatherForecast) ? data.weatherForecast.slice(0, 2) : [];
+            container.replaceChildren();
+            days.forEach(day => {
+                const row = document.createElement('div');
+                row.className = 'forecast-day';
+                const date = String(day.forecastDate || '');
+                const shortDate = date.length >= 8 ? `${date.substring(4, 6)}/${date.substring(6, 8)}` : '--';
+                const min = day.forecastMintemp && day.forecastMintemp.value != null ? day.forecastMintemp.value : '--';
+                const max = day.forecastMaxtemp && day.forecastMaxtemp.value != null ? day.forecastMaxtemp.value : '--';
+                const label = document.createElement('b');
+                label.textContent = `${shortDate} (${day.week || ''})`;
+                row.append('📅 ', label, `: ${min}-${max}°C | ${day.forecastWeather || ''}`);
+                container.appendChild(row);
+            });
+        } catch (e) {
+            console.error('兩天天氣預報更新失敗', e);
+        }
+    }
+
+    async function fetchHKOWeather() {
+        await Promise.allSettled([
+            updateCurrentWeather(),
+            updateTwoDayForecast()
+        ]);
+        applyWeatherSettings();
+    }
+
+    function getKMBMinutes(etaTime) {
+        if (!etaTime) return "---";
+        const mins = Math.ceil((new Date(etaTime) - new Date() - 30000) / 60000);
+        return mins <= 0 ? "即將抵達" : `${mins}分鐘`;
+    }
+
+    // 💡 修正：動態判斷九巴及港鐵巴士是否有任何一個已被啟用且選中的站點
+    function checkBusCardVisibility() {
+        const kmbOn = CONFIG.kmb.enabled && CONFIG.kmb.stops && CONFIG.kmb.stops.some(s => s.enabled);
+        const mtrbOn = CONFIG.mtr_bus.enabled && CONFIG.mtr_bus.stops && CONFIG.mtr_bus.stops.some(s => s.enabled);
+        document.getElementById('bus-card').style.display = (!kmbOn && !mtrbOn) ? 'none' : 'block';
+    }
+
+    async function updateKMB() {
+        const kmbEnabled = CONFIG.kmb.enabled && CONFIG.kmb.stops && CONFIG.kmb.stops.length > 0;
+        
+        for (let i = 0; i < CONFIG.kmb.stops.length; i++) {
+            const stop = CONFIG.kmb.stops[i];
+            const container = document.getElementById(`kmb-container-${i+1}`);
+            const title = document.getElementById(`kmb-sec-title-${i+1}`);
+            if (!container) continue;
+            
+            // 💡 修正：如果九巴大開關關閉，或是特定的這個站點被取消勾選，隱藏當前的格位
+            if (!kmbEnabled || !stop.enabled) {
+                container.style.display = 'none';
+                if (title) title.style.display = 'none';
+                continue;
+            }
+            
+            container.style.display = 'block';
+            if (title) title.style.display = 'block';
+            if (title) title.innerText = `🔴 九巴班次 (${stop.stop_name})`;
+            
+            try {
+                const res = await fetch(`https://data.etabus.gov.hk/v1/transport/kmb/stop-eta/${stop.stop_id}`);
+                const json = await res.json();
+                let raw = json.data || [];
+                
+                if (stop.filter_routes && stop.filter_routes.length > 0) {
+                    raw = raw.filter(item => stop.filter_routes.includes(item.route));
+                }
+                
+                raw.sort((a, b) => a.route.localeCompare(b.route) || a.eta_seq - b.eta_seq);
+                
+                let html = '';
+                if (raw.length === 0) {
+                    html = '<div class="no-data">目前沒有符合的九巴班次</div>';
+                } else {
+                    const groups = {};
+                    raw.forEach(item => {
+                        if (!groups[item.route]) groups[item.route] = { dest: item.dest_tc, etas: [] };
+                        if (item.eta) groups[item.route].etas.push(getKMBMinutes(item.eta));
+                    });
+                    
+                    for (const [route, info] of Object.entries(groups)) {
+                        html += `<div class="eta-row">
+                            <div class="route-badge kmb-bg">${route}</div>
+                            <div class="route-dest">往 ${info.dest}</div>
+                            <div class="eta-times">${info.etas.slice(0, 3).map((t, idx) => `<span class="time-tag ${idx===0?'highlight':''}">${t}</span>`).join('')}</div>
+                        </div>`;
+                    }
+                }
+                container.innerHTML = html;
+            } catch (e) { container.innerHTML = `<div class="error-msg">❌ 九巴載入失敗</div>`; }
+        }
+        checkBusCardVisibility();
+    }
+
+    async function updateLRT() {
+        const container = document.getElementById('lrt-container');
+        // 💡 修正：改由篩選選中的輕鐵站陣列
+        const enabledLRTStops = CONFIG.lrt.stops.filter(s => s.enabled);
+        
+        if (!CONFIG.lrt.enabled || enabledLRTStops.length === 0) { 
+            document.getElementById('lrt-card').style.display = 'none'; 
+            return; 
+        }
+        document.getElementById('lrt-card').style.display = 'block';
+        
+        let html = '';
+        // 💡 修正：迴圈依序提取多個被勾選的輕鐵車站資料
+        for (const stop of enabledLRTStops) {
+            try {
+                const res = await fetch(`https://rt.data.gov.hk/v1/transport/mtr/lrt/getSchedule?station_id=${stop.station_id}&with_special=1`);
+                const json = await res.json();
+                const platforms = json.platform_list || [];
+                
+                if (platforms.length === 0) { 
+                    html += `<div class="platform-title">輕鐵 ${stop.station_name}</div><div class="no-data">目前沒有列車即將到站</div>`; 
+                    continue; 
+                }
+                
+                platforms.forEach(plat => {
+                    const routes = plat.route_list || [];
+                    if (routes.length > 0) {
+                        // 💡 優化：摒棄原本死板的「水邊圍站」字眼，動態套用站點名稱
+                        html += `<div class="platform-title">輕鐵 ${stop.station_name} - 月台 ${plat.platform_id}</div>`;
+                        routes.forEach(r => {
+                            const timeText = (r.time_ch === '-' || r.time_ch === '0 分鐘') ? '即將抵達' : r.time_ch;
+                            html += `<div class="eta-row">
+                                <div class="route-badge lrt-bg">${r.route_no}</div>
+                                <div class="route-dest">往 ${r.dest_ch} ${r.train_length === 2 ? '<span class="car-len double">雙卡</span>' : '<span class="car-len single">單卡</span>'}</div>
+                                <div class="eta-times"><span class="time-tag highlight">${timeText}</span></div>
+                            </div>`;
+                        });
+                    }
+                });
+            } catch (e) { html += `<div class="error-msg">❌ 輕鐵 ${stop.station_name} 載入失敗</div>`; }
+        }
+        container.innerHTML = html || '<div class="no-data">目前無列車資訊</div>';
+    }
+
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;'
+        }[ch]));
+    }
+
+    async function updateMTRBus() {
+        const container = document.getElementById('mtrb-container');
+        const title = document.getElementById('mtrb-sec-title');
+        const enabledMTRBStops = CONFIG.mtr_bus.stops.filter(s => s.enabled);
+
+        if (!CONFIG.mtr_bus.enabled || enabledMTRBStops.length === 0) {
+            container.style.display = title.style.display = 'none';
+            checkBusCardVisibility();
+            return;
+        }
+
+        container.style.display = 'block';
+        title.style.display = 'block';
+
+        try {
+            const routes = [...new Set(enabledMTRBStops.map(stop => stop.route))];
+            const routePayloads = new Map();
+            await Promise.all(routes.map(async (route) => {
+                try {
+                    const res = await fetch('https://rt.data.gov.hk/v1/transport/mtr/bus/getSchedule', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ language: 'zh', routeName: route })
+                    });
+                    routePayloads.set(route, await res.json());
+                } catch (err) {
+                    routePayloads.set(route, null);
+                }
+            }));
+
+            container.innerHTML = enabledMTRBStops.map(target => {
+                const json = routePayloads.get(target.route);
+                const badgeClass = target.route === 'K65' ? 'k65-bg' : 'mtrb-bg';
+                const routeLabel = escapeHtml(target.route);
+                const stopLabel = escapeHtml(target.stop_name);
+                if (!json) {
+                    return `<div class="eta-row" style="opacity: 0.6;">
+                        <div class="route-badge mtrb-bg" style="background: #999;">${routeLabel}</div>
+                        <div class="route-dest">${stopLabel}</div>
+                        <div class="eta-times"><span class="time-tag">載入失敗</span></div>
+                    </div>`;
+                }
+                const stops = Array.isArray(json.busStop) ? json.busStop : [];
+                const matchedStop = stops.find(stop => stop.busStopId === target.stop_id);
+                const buses = matchedStop && Array.isArray(matchedStop.bus) ? matchedStop.bus : [];
+                if (buses.length > 0) {
+                    const etas = buses.map(bus => {
+                        const timeText = bus.arrivalTimeText || bus.departureTimeText || '---';
+                        return (timeText === '0 分鐘' || timeText === '即將抵達') ? '即將開出' : timeText;
+                    });
+                    return `<div class="eta-row">
+                        <div class="route-badge ${badgeClass}">${routeLabel}</div>
+                        <div class="route-dest">${stopLabel}</div>
+                        <div class="eta-times">${etas.slice(0, 3).map((timeText, idx) => `<span class="time-tag ${idx === 0 ? 'highlight' : ''}">${escapeHtml(timeText)}</span>`).join('')}</div>
+                    </div>`;
+                }
+                return `<div class="eta-row" style="opacity: 0.6;">
+                    <div class="route-badge mtrb-bg" style="background: #999;">${routeLabel}</div>
+                    <div class="route-dest">${stopLabel}</div>
+                    <div class="eta-times"><span class="time-tag">服務已結束 / 暫無班次</span></div>
+                </div>`;
+            }).join('');
+        } catch (e) {
+            container.innerHTML = `<div class="error-msg">❌ 港鐵巴士載入失敗</div>`;
+        }
+        checkBusCardVisibility();
+    }
+
+    // ==================== 🆕 站點自選邏輯核心 ====================
+    function renderStationSettingsUI() {
+        const container = document.getElementById('custom-stations-container');
+        if (!container) return;
+        
+        let html = '';
+        
+        // 1. 生成九巴列表
+        html += '<span style="font-weight:bold; font-size:11px; color:var(--kmb-red); margin-top:3px; display:block;">🔴 九巴站點：</span>';
+        CONFIG.kmb.stops.forEach((stop, idx) => {
+            html += `<label style="font-size:12px; margin-left:5px;"><input type="checkbox" id="chk-kmb-${idx}" ${stop.enabled ? 'checked' : ''} onchange="saveStationSettings()"> ${stop.stop_name} [${stop.filter_routes.join(',')}]</label>`;
+        });
+        
+        // 2. 生成港鐵巴士列表
+        html += '<span style="font-weight:bold; font-size:11px; color:var(--mtr-blue); margin-top:6px; display:block;">🔵 港鐵巴士：</span>';
+        CONFIG.mtr_bus.stops.forEach((stop, idx) => {
+            html += `<label style="font-size:12px; margin-left:5px;"><input type="checkbox" id="chk-mtrb-${idx}" ${stop.enabled ? 'checked' : ''} onchange="saveStationSettings()"> ${stop.route} - ${stop.stop_name}</label>`;
+        });
+        
+        // 3. 生成輕鐵車站列表
+        html += '<span style="font-weight:bold; font-size:11px; color:var(--lrt-purple); margin-top:6px; display:block;">🔮 輕鐵車站：</span>';
+        CONFIG.lrt.stops.forEach((stop, idx) => {
+            html += `<label style="font-size:12px; margin-left:5px;"><input type="checkbox" id="chk-lrt-${idx}" ${stop.enabled ? 'checked' : ''} onchange="saveStationSettings()"> ${stop.station_name}</label>`;
+        });
+        
+        container.innerHTML = html;
+    }
+
+    function saveStationSettings() {
+        // 同步九巴設定
+        CONFIG.kmb.stops.forEach((stop, idx) => {
+            const chk = document.getElementById(`chk-kmb-${idx}`);
+            if (chk) stop.enabled = chk.checked;
+        });
+        
+        // 同步港鐵巴士設定
+        CONFIG.mtr_bus.stops.forEach((stop, idx) => {
+            const chk = document.getElementById(`chk-mtrb-${idx}`);
+            if (chk) stop.enabled = chk.checked;
+        });
+        
+        // 同步輕鐵設定
+        CONFIG.lrt.stops.forEach((stop, idx) => {
+            const chk = document.getElementById(`chk-lrt-${idx}`);
+            if (chk) stop.enabled = chk.checked;
+        });
+        
+        // 密封打包儲存至瀏覽器 localStorage
+        const configToSave = {
+            kmb: CONFIG.kmb.stops.map(s => ({ stop_id: s.stop_id, enabled: s.enabled })),
+            mtr_bus: CONFIG.mtr_bus.stops.map(s => ({ stop_id: s.stop_id, enabled: s.enabled })),
+            lrt: CONFIG.lrt.stops.map(s => ({ station_id: s.station_id, enabled: s.enabled }))
+        };
+        localStorage.setItem('custom_station_display', JSON.stringify(configToSave));
+        
+        // 即時重刷交通數據，無需等待下一輪30秒
+        updateAllETA();
+    }
+
+    function loadSavedStationSettings() {
+        const savedData = localStorage.getItem('custom_station_display');
+        if (savedData) {
+            try {
+                const parsed = JSON.parse(savedData);
+                
+                if (parsed.kmb) {
+                    parsed.kmb.forEach(savedStop => {
+                        const target = CONFIG.kmb.stops.find(s => s.stop_id === savedStop.stop_id);
+                        if (target) target.enabled = savedStop.enabled;
+                    });
+                }
+                if (parsed.mtr_bus) {
+                    parsed.mtr_bus.forEach(savedStop => {
+                        const target = CONFIG.mtr_bus.stops.find(s => s.stop_id === savedStop.stop_id);
+                        if (target) target.enabled = savedStop.enabled;
+                    });
+                }
+                if (parsed.lrt) {
+                    parsed.lrt.forEach(savedStop => {
+                        const target = CONFIG.lrt.stops.find(s => s.station_id === savedStop.station_id);
+                        if (target) target.enabled = savedStop.enabled;
+                    });
+                }
+            } catch (e) { console.error("加載自選站點設定失敗", e); }
+        }
+        // 渲染生成勾選框 UI 畫面
+        renderStationSettingsUI();
+    }
+
+    function updateAllETA() {
+        updateKMB();
+        updateLRT();
+        updateMTRBus();
+    }
+
+    document.addEventListener('click', function(e) {
+        const menu = document.getElementById('settings-menu');
+        const btn = document.querySelector('.settings-btn');
+        if (menu.style.display === 'flex' && !menu.contains(e.target) && e.target !== btn) {
+            menu.style.display = 'none';
+        }
+    });
+
+    initClock();
+    loadSavedSettings();
+    updateAllETA();
+    fetchHKOWeather();
+    setInterval(updateAllETA, CONFIG.refresh_seconds * 1000);
+    setInterval(fetchHKOWeather, WEATHER_REFRESH_MS);
+</script>
+
+</body>
+</html>
